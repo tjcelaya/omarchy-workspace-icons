@@ -272,8 +272,13 @@ def main():
     table = children = None
 
     windows = []
-    for client in sorted(clients, key=lambda c: (c["workspace"]["id"], c["at"][0], c["at"][1])):
-        ws = client["workspace"]["id"]
+    def ws_id(c):
+        # Special workspaces (scratchpads) can come without an "id" on newer Hyprland.
+        value = (c.get("workspace") or {}).get("id")
+        return value if isinstance(value, int) else -1
+
+    for client in sorted(clients, key=lambda c: (ws_id(c), *(c.get("at") or [0, 0]))):
+        ws = ws_id(client)
         if ws <= 0 or not client.get("mapped", True):
             continue
         window_class = client.get("class") or client.get("initialClass") or ""
