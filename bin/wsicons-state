@@ -256,7 +256,7 @@ def parse_programs(raw):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--terminals", default="foot,footclient,Alacritty,kitty,com.mitchellh.ghostty")
+    parser.add_argument("--terminals", default="foot,footclient,Alacritty,kitty,com.mitchellh.ghostty,org.omarchy.agent")
     parser.add_argument("--programs", default="")
     parser.add_argument("--agent-icon", default="\U000f0674",
                         help="program name or glyph for terminals that host agent sessions; empty to disable")

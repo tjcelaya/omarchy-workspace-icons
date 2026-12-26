@@ -24,7 +24,7 @@
       "dedupe": true,
       "pollSec": 3,
       "iconSize": 14,
-      "terminalClasses": "foot,footclient,Alacritty,kitty,com.mitchellh.ghostty",
+      "terminalClasses": "foot,footclient,Alacritty,kitty,com.mitchellh.ghostty,org.omarchy.agent",
       "programIcons": "",
       "agentIcon": "󰙴",
       "perMonitor": false
@@ -76,7 +76,7 @@
         "key": "terminalClasses",
         "type": "string",
         "label": "Window classes treated as terminals",
-        "defaultValue": "foot,footclient,Alacritty,kitty,com.mitchellh.ghostty"
+        "defaultValue": "foot,footclient,Alacritty,kitty,com.mitchellh.ghostty,org.omarchy.agent"
       },
       {
         "key": "programIcons",

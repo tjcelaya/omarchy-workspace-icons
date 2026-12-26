@@ -47,7 +47,9 @@ same desktop entries the Omarchy launcher uses:
 3. **Terminals** (classes listed in `terminalClasses`): the process tree under the terminal is
    walked breadth first, skipping shells, and the outermost program found (e.g. `herdr`, `nvim`)
    gets an icon from `programIcons`, a desktop entry of the same name, or a built-in Nerd Font
-   glyph. A terminal with only a shell in it shows the terminal's own icon.
+   glyph. A terminal with only a shell in it shows the terminal's own icon. The default list
+   includes `org.omarchy.agent`, the class of the terminal window Omarchy opens for an agent
+   session.
 
 The widget turns icon names into images with Quickshell's themed icon lookup, falling back to
 `DesktopEntries.heuristicLookup` and then `application-x-executable`. It refreshes on Hyprland
@@ -111,7 +113,7 @@ Set with `omarchy bar set tjcelaya.workspace-icons <key> <value>`:
 | `dedupe` | `true` | one icon per app per workspace |
 | `pollSec` | `3` | terminal re-check interval |
 | `iconSize` | `14` | icon size in px |
-| `terminalClasses` | `foot,footclient,Alacritty,kitty,com.mitchellh.ghostty` | window classes treated as terminals |
+| `terminalClasses` | `foot,footclient,Alacritty,kitty,com.mitchellh.ghostty,org.omarchy.agent` | window classes treated as terminals |
 | `agentIcon` | `󰙴` | icon for any terminal hosting agent sessions: a glyph, a program name, or empty to keep the per-program icon |
 | `programIcons` | empty | `program=icon-name` or `program=glyph`, comma separated, e.g. `nvim=nvim,btop=󰍛` |
 
