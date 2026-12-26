@@ -347,7 +347,7 @@ BarWidget {
     id: stateProc
     command: [
       "python3", root.stateScript,
-      "--terminals", String(root.setting("terminalClasses", "foot,footclient,Alacritty,kitty,com.mitchellh.ghostty")),
+      "--terminals", String(root.setting("terminalClasses", "foot,footclient,Alacritty,kitty,com.mitchellh.ghostty,org.omarchy.agent")),
       "--programs", String(root.setting("programIcons", "")),
       "--agent-icon", String(root.setting("agentIcon", "\uDB81\uDE74"))
     ]
