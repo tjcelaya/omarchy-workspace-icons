@@ -4,6 +4,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import qs.Commons
+// QtQuick 6.12 has a Color singleton of its own, so the palette is always Commons.Color.
+import qs.Commons as Commons
 import qs.Ui
 
 // Workspace switcher that renders "1: [icons] | 2: [icons] | 3: | ..." — each workspace
@@ -29,8 +31,8 @@ BarWidget {
   // Hyprland monitor of the bar surface this instance lives on (one bar per monitor).
   readonly property var screenMonitor: root.QsWindow.window && root.QsWindow.window.screen
     ? Hyprland.monitorFor(root.QsWindow.window.screen) : null
-  readonly property color textColor: bar && bar.barForeground ? bar.barForeground : Color.bar.text
-  readonly property color activeColor: bar && bar.urgent ? bar.urgent : Color.bar.active
+  readonly property color textColor: bar && bar.barForeground ? bar.barForeground : Commons.Color.bar.text
+  readonly property color activeColor: bar && bar.urgent ? bar.urgent : Commons.Color.bar.active
 
   // [{ws, class, title, program, icon, glyph}] from the last helper run.
   property var windows: []
@@ -239,8 +241,8 @@ BarWidget {
       id: panelBubble
       implicitWidth: panelColumn.implicitWidth + 16
       implicitHeight: panelColumn.implicitHeight + 12
-      color: Color.tooltip.background
-      borderSpec: Border.surfaceSpec("tooltip", "border", Color.tooltip.border, 1)
+      color: Commons.Color.tooltip.background
+      borderSpec: Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, 1)
       radius: Style.cornerRadius
 
       HoverHandler {
@@ -265,7 +267,7 @@ BarWidget {
             width: indent + rowContent.implicitWidth + 8
             height: rowContent.implicitHeight + 8
             radius: Style.cornerRadius / 2
-            color: rowArea.containsMouse ? Qt.rgba(Color.tooltip.text.r, Color.tooltip.text.g, Color.tooltip.text.b, 0.12) : "transparent"
+            color: rowArea.containsMouse ? Qt.rgba(Commons.Color.tooltip.text.r, Commons.Color.tooltip.text.g, Commons.Color.tooltip.text.b, 0.12) : "transparent"
 
             RowLayout {
               id: rowContent
@@ -290,7 +292,7 @@ BarWidget {
                   anchors.centerIn: parent
                   visible: row.modelData.glyph !== ""
                   text: row.modelData.glyph
-                  color: row.modelData.status === "working" ? root.activeColor : Color.tooltip.text
+                  color: row.modelData.status === "working" ? root.activeColor : Commons.Color.tooltip.text
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: root.iconSize
                 }
@@ -305,7 +307,7 @@ BarWidget {
                   textFormat: Text.PlainText
                   text: row.modelData.title
                   elide: Text.ElideRight
-                  color: Color.tooltip.text
+                  color: Commons.Color.tooltip.text
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.body
                 }
@@ -316,7 +318,7 @@ BarWidget {
                   textFormat: Text.PlainText
                   text: row.modelData.subtitle
                   elide: Text.ElideRight
-                  color: Color.tooltip.text
+                  color: Commons.Color.tooltip.text
                   opacity: 0.6
                   font.family: root.bar ? root.bar.fontFamily : Style.font.family
                   font.pixelSize: Style.font.bodySmall
