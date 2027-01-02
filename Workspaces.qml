@@ -198,9 +198,9 @@ BarWidget {
     var ws = Math.floor(Number(targetWs))
     var addr = String(address || "")
     if (!root.bar || ws <= 0 || !/^0x[0-9a-fA-F]+$/.test(addr)) return
-    var expr = 'hl.dsp.window.move({ workspace = "' + ws + '", follow = false, window = "address:' + addr + '" })'
+    var expr = 'hl.dsp.window.move({ workspace = "' + ws + '", follow = true, window = "address:' + addr + '" })'
     root.bar.run("(hyprctl dispatch " + Util.shellQuote(expr)
-      + " >/dev/null 2>&1 || hyprctl dispatch movetoworkspacesilent " + Util.shellQuote(ws + ",address:" + addr) + ")")
+      + " >/dev/null 2>&1 || hyprctl dispatch movetoworkspace " + Util.shellQuote(ws + ",address:" + addr) + ")")
     eventDebounce.restart()
   }
 
