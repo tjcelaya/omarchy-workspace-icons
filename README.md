@@ -15,8 +15,9 @@ collapse to one icon in the bar but each get a row in the panel.
 
 - The focused workspace's number is highlighted and underlined; empty workspaces are dimmed.
 - Click a workspace to focus it.
-- Hover a workspace for a panel listing its windows; click a row to focus that window, or
-  middle-click it to ask that window to close.
+- Hover a workspace for a panel listing its windows; click a row to focus that window,
+  middle-click it to ask that window to close, or drag a window row onto another workspace
+  in the bar to move it there.
 - Workspaces 1–5 are always shown; others appear while they have windows.
 - With `perMonitor` on, each monitor's bar shows only the workspaces on that monitor. A
   persistent workspace that does not exist yet shows on every bar, and so does a workspace

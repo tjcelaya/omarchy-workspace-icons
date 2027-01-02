@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import qs.Commons
 // QtQuick 6.12 has a Color singleton of its own, so the palette is always Commons.Color.
 import qs.Commons as Commons
@@ -143,13 +144,13 @@ BarWidget {
     for (var i = 0; i < list.length; i++) {
       var w = list[i]
       var icon = root.windowIcon(w)
-      rows.push({ kind: "window", source: icon.source, glyph: icon.glyph, address: w.address,
+      rows.push({ kind: "window", ws: ws, source: icon.source, glyph: icon.glyph, address: w.address,
                   title: w.title || w["class"], subtitle: w.program || "" , status: "", focus: [], stop: [] })
       var agents = w.agents || []
       for (var j = 0; j < agents.length; j++) {
         var a = agents[j]
         var dir = String(a.cwd || "").replace(/\/$/, "").split("/").pop() || a.cwd
-        rows.push({ kind: "agent", source: "", glyph: a.status === "working" ? "\uDB81\uDC6E" : "\uDB80\uDD8D",
+        rows.push({ kind: "agent", ws: ws, source: "", glyph: a.status === "working" ? "\uDB81\uDC6E" : "\uDB80\uDD8D",
                     address: "", title: a.agent + " · " + dir, subtitle: [a.cwd, a.status, a.pane].filter(function(x) { return x }).join(" · "),
                     status: a.status || "", focus: a.focus || [], stop: a.stop || [] })
       }
@@ -193,6 +194,16 @@ BarWidget {
     root.bar.run("hyprctl dispatch " + Util.shellQuote("hl.dsp.focus({ workspace = \"" + id + "\" })"))
   }
 
+  function moveWindowToWorkspace(address, targetWs) {
+    var ws = Math.floor(Number(targetWs))
+    var addr = String(address || "")
+    if (!root.bar || ws <= 0 || !/^0x[0-9a-fA-F]+$/.test(addr)) return
+    var expr = 'hl.dsp.window.move({ workspace = "' + ws + '", follow = true, window = "address:' + addr + '" })'
+    root.bar.run("(hyprctl dispatch " + Util.shellQuote(expr)
+      + " >/dev/null 2>&1 || hyprctl dispatch movetoworkspace " + Util.shellQuote(ws + ",address:" + addr) + ")")
+    eventDebounce.restart()
+  }
+
   function refresh() {
     if (stateProc.running) {
       refreshAgain = true
@@ -202,6 +213,117 @@ BarWidget {
   }
 
   property bool refreshAgain: false
+  property var pendingWindows: null
+
+  // Drag-and-drop state for moving a window row from the hover panel to a workspace cell.
+  property bool dragging: false
+  property string dragAddress: ""
+  property int dragSourceWs: -1
+  property string dragIconSource: ""
+  property string dragGlyph: ""
+  property string dragTitle: ""
+  property real dragScreenX: 0
+  property real dragScreenY: 0
+  property int dropTargetWs: -1
+
+  function barToScreenPoint(scenePoint) {
+    var win = root.QsWindow.window
+    var x = scenePoint.x
+    var y = scenePoint.y
+    if (!win || !win.screen) return { x: x, y: y }
+    var pos = root.bar ? root.bar.position : "top"
+    if (pos === "bottom") y += Math.max(0, win.screen.height - win.height)
+    else if (pos === "right") x += Math.max(0, win.screen.width - win.width)
+    return { x: x, y: y }
+  }
+
+  function popupToBarScenePoint(popupPoint) {
+    var win = root.QsWindow.window
+    var cell = root.panelCell
+    if (!win || !cell) return { x: popupPoint.x, y: popupPoint.y }
+    var cellPos = cell.mapToItem(null, 0, 0)
+    var pos = root.bar ? root.bar.position : "top"
+    var barW = win.width > 0 ? win.width : (win.screen ? win.screen.width : 0)
+    var originX = barW > 0 ? Math.max(0, Math.min(cellPos.x, Math.max(0, barW - panelWindow.width))) : cellPos.x
+    var originY = pos === "bottom" ? (cellPos.y - 4 - panelWindow.height) : (cellPos.y + cell.height + 4)
+    return { x: originX + popupPoint.x, y: originY + popupPoint.y }
+  }
+
+  function hitTestWorkspace(scenePoint) {
+    var pos = root.bar ? root.bar.position : "top"
+    var padAlong = 4
+    var padEdge = 16
+    var padInner = 6
+    for (var i = 0; i < wsRepeater.count; i++) {
+      var group = wsRepeater.itemAt(i)
+      if (!group || !group.cellItem) continue
+      var cell = group.cellItem
+      var p = cell.mapToItem(null, 0, 0)
+      var hit = false
+      if (pos === "bottom") {
+        hit = scenePoint.x >= p.x - padAlong && scenePoint.x <= p.x + cell.width + padAlong
+          && scenePoint.y >= p.y - padInner && scenePoint.y <= p.y + cell.height + padEdge
+      } else if (pos === "left") {
+        hit = scenePoint.y >= p.y - padAlong && scenePoint.y <= p.y + cell.height + padAlong
+          && scenePoint.x >= p.x - padEdge && scenePoint.x <= p.x + cell.width + padInner
+      } else if (pos === "right") {
+        hit = scenePoint.y >= p.y - padAlong && scenePoint.y <= p.y + cell.height + padAlong
+          && scenePoint.x >= p.x - padInner && scenePoint.x <= p.x + cell.width + padEdge
+      } else {
+        hit = scenePoint.x >= p.x - padAlong && scenePoint.x <= p.x + cell.width + padAlong
+          && scenePoint.y >= p.y - padEdge && scenePoint.y <= p.y + cell.height + padInner
+      }
+      if (hit) return group.modelData
+    }
+    return -1
+  }
+
+  function beginDrag(address, sourceWs, iconSource, glyph, title, barScenePoint) {
+    if (!address) return
+    panelClose.stop()
+    root.dragAddress = address
+    root.dragSourceWs = sourceWs
+    root.dragIconSource = iconSource || ""
+    root.dragGlyph = glyph || ""
+    root.dragTitle = title || ""
+    root.dragging = true
+    root.updateDrag(barScenePoint)
+  }
+
+  function updateDrag(barScenePoint) {
+    if (!root.dragging) return
+    var sp = root.barToScreenPoint(barScenePoint)
+    root.dragScreenX = sp.x
+    root.dragScreenY = sp.y
+    root.dropTargetWs = root.hitTestWorkspace(barScenePoint)
+  }
+
+  function finishDrag() {
+    if (root.dragging && root.dropTargetWs > 0 && root.dropTargetWs !== root.dragSourceWs) {
+      root.moveWindowToWorkspace(root.dragAddress, root.dropTargetWs)
+    }
+    root.endDrag()
+  }
+
+  function cancelDrag() {
+    root.endDrag()
+  }
+
+  function endDrag() {
+    root.dragging = false
+    root.dragAddress = ""
+    root.dragSourceWs = -1
+    root.dragIconSource = ""
+    root.dragGlyph = ""
+    root.dragTitle = ""
+    root.dropTargetWs = -1
+    root.hoverCell = null
+    root.panelCell = null
+    if (root.pendingWindows !== null) {
+      root.windows = root.pendingWindows
+      root.pendingWindows = null
+    }
+  }
 
   // Workspace cell under the pointer. The panel stays while the cell or the panel is hovered.
   property Item hoverCell: null
@@ -209,6 +331,7 @@ BarWidget {
   readonly property var panelRows: panelCell ? root.rowsFor(panelCell.ws) : []
 
   onHoverCellChanged: {
+    if (root.dragging) return
     if (hoverCell) { panelCell = hoverCell; panelClose.stop() }
     else panelClose.restart()
   }
@@ -216,7 +339,7 @@ BarWidget {
   Timer {
     id: panelClose
     interval: 250
-    onTriggered: if (!root.hoverCell && !panelHover.hovered) root.panelCell = null
+    onTriggered: if (!root.dragging && !root.hoverCell && !panelHover.hovered) root.panelCell = null
   }
 
   PopupWindow {
@@ -244,6 +367,11 @@ BarWidget {
       color: Commons.Color.tooltip.background
       borderSpec: Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, 1)
       radius: Style.cornerRadius
+      opacity: root.dragging ? 0.35 : 1
+
+      Behavior on opacity {
+        NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+      }
 
       HoverHandler {
         id: panelHover
@@ -267,7 +395,8 @@ BarWidget {
             width: indent + rowContent.implicitWidth + 8
             height: rowContent.implicitHeight + 8
             radius: Style.cornerRadius / 2
-            color: rowArea.containsMouse ? Qt.rgba(Commons.Color.tooltip.text.r, Commons.Color.tooltip.text.g, Commons.Color.tooltip.text.b, 0.12) : "transparent"
+            color: rowArea.containsMouse && !root.dragging ? Qt.rgba(Commons.Color.tooltip.text.r, Commons.Color.tooltip.text.g, Commons.Color.tooltip.text.b, 0.12) : "transparent"
+            opacity: root.dragging && !row.agent && row.modelData.address === root.dragAddress ? 0.35 : 1
 
             RowLayout {
               id: rowContent
@@ -331,10 +460,47 @@ BarWidget {
               anchors.fill: parent
               hoverEnabled: true
               acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-              cursorShape: Qt.PointingHandCursor
-              onClicked: function(mouse) {
-                if (mouse.button === Qt.MiddleButton) root.closeRow(row.modelData)
-                else root.activateRow(row.modelData)
+              cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+              readonly property bool draggable: !row.agent && row.modelData.address !== ""
+              property bool dragging: false
+              property int pressButton: Qt.NoButton
+              property real pressedX: 0
+              property real pressedY: 0
+              onPressed: function(mouse) {
+                dragging = false
+                pressButton = mouse.button
+                pressedX = mouse.x
+                pressedY = mouse.y
+                mouse.accepted = true
+              }
+              onPositionChanged: function(mouse) {
+                if (!draggable || pressButton !== Qt.LeftButton || !(mouse.buttons & Qt.LeftButton)) return
+                var dist = Math.abs(mouse.x - pressedX) + Math.abs(mouse.y - pressedY)
+                if (!dragging && dist >= Style.space(4)) {
+                  dragging = true
+                  var p = root.popupToBarScenePoint(rowArea.mapToItem(null, mouse.x, mouse.y))
+                  root.beginDrag(row.modelData.address, row.modelData.ws, row.modelData.source, row.modelData.glyph, row.modelData.title, p)
+                } else if (dragging) {
+                  root.updateDrag(root.popupToBarScenePoint(rowArea.mapToItem(null, mouse.x, mouse.y)))
+                }
+              }
+              onReleased: function(mouse) {
+                var wasDragging = dragging
+                var btn = pressButton
+                dragging = false
+                pressButton = Qt.NoButton
+                if (wasDragging) {
+                  root.finishDrag()
+                } else if (mouse.x >= 0 && mouse.x <= width && mouse.y >= 0 && mouse.y <= height) {
+                  if (btn === Qt.MiddleButton) root.closeRow(row.modelData)
+                  else root.activateRow(row.modelData)
+                }
+              }
+              onCanceled: {
+                var wasDragging = dragging
+                dragging = false
+                pressButton = Qt.NoButton
+                if (wasDragging) root.cancelDrag()
               }
             }
           }
@@ -354,7 +520,9 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         try {
-          root.windows = JSON.parse(text).windows || []
+          var parsed = JSON.parse(text).windows || []
+          if (root.dragging) root.pendingWindows = parsed
+          else root.windows = parsed
         } catch (e) {
           console.warn("workspace-icons: bad helper output:", e)
         }
@@ -420,6 +588,7 @@ BarWidget {
     rowSpacing: root.vertical ? Style.space(2) : 0
 
     Repeater {
+      id: wsRepeater
       model: root.workspaceIds()
 
       RowLayout {
@@ -430,6 +599,7 @@ BarWidget {
         readonly property var icons: root.iconsFor(modelData)
         readonly property bool focused: Hyprland.focusedWorkspace !== null && Hyprland.focusedWorkspace.id === modelData
         readonly property bool occupied: icons.length > 0
+        readonly property Item cellItem: cell
 
         spacing: 0
 
@@ -462,6 +632,20 @@ BarWidget {
           fixedWidth: root.vertical ? root.barSize : content.implicitWidth + Style.spaceReal(3) * 2
           fixedHeight: root.vertical ? content.implicitHeight + Style.spaceReal(2) * 2 : root.barSize
           onPressed: function() { root.focusWorkspace(group.modelData) }
+
+          Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: Style.cornerRadius / 2
+            color: Util.alpha(root.activeColor, 0.22)
+            border.width: 1
+            border.color: Util.alpha(root.activeColor, 0.75)
+            opacity: root.dragging && root.dropTargetWs === group.modelData && root.dropTargetWs !== root.dragSourceWs ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity {
+              NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+            }
+          }
 
           Rectangle {
             anchors.left: parent.left
@@ -524,6 +708,80 @@ BarWidget {
               }
             }
           }
+        }
+      }
+    }
+  }
+
+  PanelWindow {
+    id: dragGhostWindow
+    readonly property bool validDrop: root.dropTargetWs > 0 && root.dropTargetWs !== root.dragSourceWs
+    readonly property var hostScreen: root.QsWindow.window ? root.QsWindow.window.screen : null
+    screen: hostScreen
+    visible: root.dragging && hostScreen !== null
+    color: "transparent"
+    exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.namespace: "workspace-icons-drag-ghost"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    anchors {
+      top: true
+      bottom: true
+      left: true
+      right: true
+    }
+
+    // Empty input region so the ghost never steals the active pointer grab.
+    mask: Region {}
+
+    BorderSurface {
+      x: Math.round(root.dragScreenX - width / 2)
+      y: Math.round(root.dragScreenY - height / 2)
+      implicitWidth: ghostRow.implicitWidth + 12
+      implicitHeight: ghostRow.implicitHeight + 8
+      color: Commons.Color.tooltip.background
+      borderSpec: Border.surfaceSpec("tooltip", "border", dragGhostWindow.validDrop ? root.activeColor : Commons.Color.tooltip.border, 1)
+      radius: Style.cornerRadius
+      opacity: 0.94
+
+      RowLayout {
+        id: ghostRow
+        anchors.centerIn: parent
+        spacing: 6
+
+        Item {
+          implicitWidth: root.iconSize
+          implicitHeight: root.iconSize
+          Image {
+            anchors.fill: parent
+            visible: root.dragGlyph === ""
+            source: root.dragIconSource
+            sourceSize.width: root.iconSize * 2
+            sourceSize.height: root.iconSize * 2
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+          }
+          Text {
+            anchors.centerIn: parent
+            visible: root.dragGlyph !== ""
+            textFormat: Text.PlainText
+            text: root.dragGlyph
+            color: Commons.Color.tooltip.text
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: root.iconSize
+          }
+        }
+
+        Text {
+          visible: root.dragTitle !== ""
+          Layout.maximumWidth: 180
+          textFormat: Text.PlainText
+          text: root.dragTitle
+          elide: Text.ElideRight
+          color: Commons.Color.tooltip.text
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.bodySmall
         }
       }
     }
